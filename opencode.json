@@ -11,16 +11,27 @@
     "edit": "ask"
   },
   "mcp": {
-    "playwright": {
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "@playwright/mcp@latest",
-        "--browser",
-        "chromium"
-      ],
-      "enabled": true
+    "servers": {
+      "playwright": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@playwright/mcp@latest",
+          "--browser",
+          "chromium"
+        ]
+      },
+      "nhl": {
+        "type": "local",
+        "command": [
+          "uv",
+          "run",
+          "python",
+          "src/mcp_server.py"
+        ],
+        "cwd": "viikko7/query-language"
+      }
     }
   }
 }
