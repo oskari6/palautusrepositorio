@@ -44,10 +44,12 @@ SIVU = """
     .score { display: flex; justify-content: center; gap: 28px; margin: 20px 0; }
     .score strong { display: block; font-size: 1.5rem; }
     #reset { padding: 9px 16px; border: 1px solid #d5dbea; border-radius: 10px; background: white; cursor: pointer; }
+    #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
     @media (max-width: 430px) { main { padding: 28px 18px; } .move { width: 78px; height: 78px; } }
   </style>
 </head>
-<body>
+<body data-game-over="{{ 'true' if game_over else 'false' }}"
+      data-player="{{ player }}" data-computer="{{ computer }}" data-ties="{{ ties }}">
   <main>
     <h1>Kivi, paperi, sakset</h1>
     <div class="subtle">Valitse siirto ja pelaa tietokonetta vastaan.</div>
@@ -70,10 +72,53 @@ SIVU = """
     </div>
     <button id="reset">Aloita alusta</button>
   </main>
+  <canvas id="confetti" aria-hidden="true"></canvas>
   <script>
     const nimet = { k: "Kivi", p: "Paperi", s: "Sakset" };
     const tulokset = { player: "Sinä voitit!", computer: "Tietokone voitti!", tie: "Tasapeli!" };
     const tulosElementti = document.querySelector("#result");
+    document.querySelector("#player-score").textContent = document.body.dataset.player;
+    document.querySelector("#computer-score").textContent = document.body.dataset.computer;
+    document.querySelector("#ties").textContent = document.body.dataset.ties;
+    if (document.body.dataset.gameOver === "true") {
+      tulosElementti.textContent = "Peli päättyi viiteen voittoon. Aloita alusta pelataksesi uudelleen.";
+      document.querySelectorAll(".move").forEach((painike) => { painike.disabled = true; });
+    }
+    function juhliVoittoa() {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const canvas = document.querySelector("#confetti");
+      const context = canvas.getContext("2d");
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const varit = ["#ff6b6b", "#ffd166", "#06d6a0", "#4d96ff", "#b388eb"];
+      const palat = Array.from({ length: 100 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -Math.random() * canvas.height,
+        nopeusX: Math.random() * 4 - 2,
+        nopeusY: Math.random() * 4 + 2,
+        vari: varit[Math.floor(Math.random() * varit.length)],
+        kulma: Math.random() * Math.PI
+      }));
+      const alku = performance.now();
+      function piirra(nyt) {
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        palat.forEach((pala) => {
+          pala.x += pala.nopeusX;
+          pala.y += pala.nopeusY;
+          pala.nopeusY += 0.08;
+          pala.kulma += 0.08;
+          context.save();
+          context.translate(pala.x, pala.y);
+          context.rotate(pala.kulma);
+          context.fillStyle = pala.vari;
+          context.fillRect(-5, -4, 10, 8);
+          context.restore();
+        });
+        if (nyt - alku < 2200) requestAnimationFrame(piirra);
+        else context.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      requestAnimationFrame(piirra);
+    }
     async function uusiPeli() {
       const vastaus = await fetch("/new", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -94,6 +139,12 @@ SIVU = """
           body: JSON.stringify({ move: painike.dataset.move })
         });
         const peli = await vastaus.json();
+        if (!vastaus.ok) {
+          tulosElementti.textContent = "Peli on jo päättynyt. Aloita alusta pelataksesi uudelleen.";
+          document.querySelectorAll(".move").forEach((painike) => { painike.disabled = true; });
+          return;
+        }
+        if (peli.result === "player") juhliVoittoa();
         tulosElementti.textContent = peli.game_over
           ? `${tulokset[peli.result]} Peli päättyi viiteen voittoon!`
           : tulokset[peli.result];
@@ -129,7 +180,13 @@ def _nollaa_peli(mode):
 def index():
     if "mode" not in session:
         _nollaa_peli("easy")
-    return render_template_string(SIVU)
+    return render_template_string(
+        SIVU,
+        game_over=session["player"] >= 5 or session["computer"] >= 5,
+        player=session["player"],
+        computer=session["computer"],
+        ties=session["ties"],
+    )
 
 
 @app.post("/new")
