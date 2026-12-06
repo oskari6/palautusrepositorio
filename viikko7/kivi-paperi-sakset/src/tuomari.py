@@ -1,5 +1,12 @@
 
 # Luokka pitää kirjaa ensimmäisen ja toisen pelaajan pisteistä sekä tasapelien määrästä.
+def onko_peli_paattynyt(ekan_pisteet, tokan_pisteet):
+    return (
+        ekan_pisteet >= 3 and ekan_pisteet - tokan_pisteet >= 2
+        or tokan_pisteet >= 3 and tokan_pisteet - ekan_pisteet >= 2
+    )
+
+
 class Tuomari:
     def __init__(self):
         self.ekan_pisteet = 0

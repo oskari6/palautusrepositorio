@@ -1,8 +1,10 @@
+import os
+
 from flask import Flask, jsonify, render_template_string, request, session
 
 from tekoaly import Tekoaly
 from tekoaly_parannettu import TekoalyParannettu
-from tuomari import Tuomari
+from tuomari import Tuomari, onko_peli_paattynyt
 
 
 app = Flask(__name__)
@@ -81,7 +83,7 @@ SIVU = """
     document.querySelector("#computer-score").textContent = document.body.dataset.computer;
     document.querySelector("#ties").textContent = document.body.dataset.ties;
     if (document.body.dataset.gameOver === "true") {
-      tulosElementti.textContent = "Peli päättyi viiteen voittoon. Aloita alusta pelataksesi uudelleen.";
+      tulosElementti.textContent = "Peli päättyi. Aloita alusta pelataksesi uudelleen.";
       document.querySelectorAll(".move").forEach((painike) => { painike.disabled = true; });
     }
     function juhliVoittoa() {
@@ -146,7 +148,7 @@ SIVU = """
         }
         if (peli.result === "player") juhliVoittoa();
         tulosElementti.textContent = peli.game_over
-          ? `${tulokset[peli.result]} Peli päättyi viiteen voittoon!`
+          ? `${tulokset[peli.result]} Voittoehdot täyttyivät! Peli päättyi.`
           : tulokset[peli.result];
         document.querySelector("#moves").textContent = `${nimet[peli.player_move]} vastaan ${nimet[peli.computer_move]}`;
         document.querySelector("#player-score").textContent = peli.player;
@@ -182,7 +184,7 @@ def index():
         _nollaa_peli("easy")
     return render_template_string(
         SIVU,
-        game_over=session["player"] >= 5 or session["computer"] >= 5,
+        game_over=onko_peli_paattynyt(session["player"], session["computer"]),
         player=session["player"],
         computer=session["computer"],
         ties=session["ties"],
@@ -204,7 +206,7 @@ def play():
         return jsonify(error="Virheellinen siirto"), 400
     if "mode" not in session:
         _nollaa_peli("easy")
-    if session["player"] >= 5 or session["computer"] >= 5:
+    if onko_peli_paattynyt(session["player"], session["computer"]):
         return jsonify(error="Peli on jo päättynyt"), 409
 
     if session["mode"] == "hard":
@@ -232,7 +234,7 @@ def play():
         tulos = "tie"
         session["ties"] += 1
     session.modified = True
-    peli_paattyi = session["player"] == 5 or session["computer"] == 5
+    peli_paattyi = onko_peli_paattynyt(session["player"], session["computer"])
 
     return jsonify(
         result=tulos,
@@ -246,4 +248,4 @@ def play():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5001)
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "5001")))

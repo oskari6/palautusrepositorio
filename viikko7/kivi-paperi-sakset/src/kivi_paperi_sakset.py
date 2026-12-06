@@ -1,4 +1,4 @@
-from tuomari import Tuomari
+from tuomari import Tuomari, onko_peli_paattynyt
 
 
 class KiviPaperiSakset:
@@ -11,8 +11,8 @@ class KiviPaperiSakset:
             tuomari.kirjaa_siirto(ekan_siirto, tokan_siirto)
             print(tuomari)
 
-            if tuomari.ekan_pisteet == 5 or tuomari.tokan_pisteet == 5:
-                print("Peli päättyi viiteen voittoon!")
+            if onko_peli_paattynyt(tuomari.ekan_pisteet, tuomari.tokan_pisteet):
+                print("Peli päättyi vähintään kolmeen voittoon ja kahden voiton johtoon!")
                 break
 
             ekan_siirto = self._ensimmaisen_siirto()
