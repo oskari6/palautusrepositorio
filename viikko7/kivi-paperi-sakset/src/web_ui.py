@@ -54,7 +54,7 @@ SIVU = """
       data-player="{{ player }}" data-computer="{{ computer }}" data-ties="{{ ties }}">
   <main>
     <h1>Kivi, paperi, sakset</h1>
-    <div class="subtle">Valitse siirto ja pelaa tietokonetta vastaan.</div>
+    <div class="subtle">Valitse siirto ja pelaa tietokonetta vastaan. Peli päättyy, kun toisella on vähintään kolme voittoa ja kahden voiton johto.</div>
     <label for="mode">Vastustaja </label>
     <select id="mode">
       <option value="easy">Tavallinen tekoäly</option>
