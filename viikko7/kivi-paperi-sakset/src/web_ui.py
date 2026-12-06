@@ -8,7 +8,7 @@ from tuomari import Tuomari, onko_peli_paattynyt
 
 
 app = Flask(__name__)
-app.secret_key = "kivi-paperi-sakset-paikallinen"
+app.secret_key = os.environ.get("FLASK_SECRET_KEY") or os.urandom(32)
 
 SIVU = """
 <!doctype html>
