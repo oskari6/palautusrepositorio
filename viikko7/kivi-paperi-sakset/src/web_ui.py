@@ -85,6 +85,7 @@ SIVU = """
       document.querySelector("#ties").textContent = peli.ties;
       document.querySelector("#moves").textContent = "";
       tulosElementti.textContent = "Tee ensimmäinen siirto!";
+      document.querySelectorAll(".move").forEach((painike) => { painike.disabled = false; });
     }
     document.querySelectorAll(".move").forEach((painike) => {
       painike.addEventListener("click", async () => {
@@ -93,11 +94,16 @@ SIVU = """
           body: JSON.stringify({ move: painike.dataset.move })
         });
         const peli = await vastaus.json();
-        tulosElementti.textContent = tulokset[peli.result];
+        tulosElementti.textContent = peli.game_over
+          ? `${tulokset[peli.result]} Peli päättyi viiteen voittoon!`
+          : tulokset[peli.result];
         document.querySelector("#moves").textContent = `${nimet[peli.player_move]} vastaan ${nimet[peli.computer_move]}`;
         document.querySelector("#player-score").textContent = peli.player;
         document.querySelector("#computer-score").textContent = peli.computer;
         document.querySelector("#ties").textContent = peli.ties;
+        if (peli.game_over) {
+          document.querySelectorAll(".move").forEach((painike) => { painike.disabled = true; });
+        }
       });
     });
     document.querySelector("#mode").addEventListener("change", uusiPeli);
@@ -141,6 +147,8 @@ def play():
         return jsonify(error="Virheellinen siirto"), 400
     if "mode" not in session:
         _nollaa_peli("easy")
+    if session["player"] >= 5 or session["computer"] >= 5:
+        return jsonify(error="Peli on jo päättynyt"), 409
 
     if session["mode"] == "hard":
         tekoaly = TekoalyParannettu(10)
@@ -167,9 +175,11 @@ def play():
         tulos = "tie"
         session["ties"] += 1
     session.modified = True
+    peli_paattyi = session["player"] == 5 or session["computer"] == 5
 
     return jsonify(
         result=tulos,
+        game_over=peli_paattyi,
         player_move=pelaajan_siirto,
         computer_move=tietokoneen_siirto,
         player=session["player"],

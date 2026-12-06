@@ -11,6 +11,10 @@ class KiviPaperiSakset:
             tuomari.kirjaa_siirto(ekan_siirto, tokan_siirto)
             print(tuomari)
 
+            if tuomari.ekan_pisteet == 5 or tuomari.tokan_pisteet == 5:
+                print("Peli päättyi viiteen voittoon!")
+                break
+
             ekan_siirto = self._ensimmaisen_siirto()
             tokan_siirto = self._toisen_siirto(ekan_siirto)
 
