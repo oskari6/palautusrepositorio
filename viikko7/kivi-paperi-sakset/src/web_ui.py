@@ -1,0 +1,182 @@
+from flask import Flask, jsonify, render_template_string, request, session
+
+from tekoaly import Tekoaly
+from tekoaly_parannettu import TekoalyParannettu
+from tuomari import Tuomari
+
+
+app = Flask(__name__)
+app.secret_key = "kivi-paperi-sakset-paikallinen"
+
+SIVU = """
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kivi, paperi, sakset</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      padding: 24px; color: #242a36; font: 16px/1.5 system-ui, sans-serif;
+      background: linear-gradient(145deg, #f3f6ff, #e5edff);
+    }
+    main {
+      width: min(100%, 520px); padding: 36px; text-align: center;
+      background: white; border-radius: 24px; box-shadow: 0 18px 55px #263b651c;
+    }
+    h1 { margin: 0 0 8px; font-size: 2rem; }
+    .subtle { color: #687286; }
+    select, button { font: inherit; }
+    select {
+      margin: 14px 0 22px; padding: 10px 14px; border: 1px solid #d5dbea;
+      border-radius: 10px; background: white;
+    }
+    .moves { display: flex; justify-content: center; gap: 12px; }
+    .move {
+      width: 92px; height: 92px; border: 0; border-radius: 18px;
+      background: #edf2ff; cursor: pointer; font-size: 2.7rem;
+      transition: transform .15s, background .15s;
+    }
+    .move:hover { transform: translateY(-4px); background: #dce6ff; }
+    #result { min-height: 52px; margin: 22px 0 10px; font-size: 1.15rem; font-weight: 650; }
+    .score { display: flex; justify-content: center; gap: 28px; margin: 20px 0; }
+    .score strong { display: block; font-size: 1.5rem; }
+    #reset { padding: 9px 16px; border: 1px solid #d5dbea; border-radius: 10px; background: white; cursor: pointer; }
+    @media (max-width: 430px) { main { padding: 28px 18px; } .move { width: 78px; height: 78px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Kivi, paperi, sakset</h1>
+    <div class="subtle">Valitse siirto ja pelaa tietokonetta vastaan.</div>
+    <label for="mode">Vastustaja </label>
+    <select id="mode">
+      <option value="easy">Tavallinen tekoäly</option>
+      <option value="hard">Muistava tekoäly</option>
+    </select>
+    <div class="moves">
+      <button class="move" data-move="k" aria-label="Kivi">✊</button>
+      <button class="move" data-move="p" aria-label="Paperi">✋</button>
+      <button class="move" data-move="s" aria-label="Sakset">✌️</button>
+    </div>
+    <div id="result" aria-live="polite">Tee ensimmäinen siirto!</div>
+    <div id="moves" class="subtle"></div>
+    <div class="score">
+      <div>Pelaaja<strong id="player-score">0</strong></div>
+      <div>Tasapelit<strong id="ties">0</strong></div>
+      <div>Tietokone<strong id="computer-score">0</strong></div>
+    </div>
+    <button id="reset">Aloita alusta</button>
+  </main>
+  <script>
+    const nimet = { k: "Kivi", p: "Paperi", s: "Sakset" };
+    const tulokset = { player: "Sinä voitit!", computer: "Tietokone voitti!", tie: "Tasapeli!" };
+    const tulosElementti = document.querySelector("#result");
+    async function uusiPeli() {
+      const vastaus = await fetch("/new", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: document.querySelector("#mode").value })
+      });
+      const peli = await vastaus.json();
+      document.querySelector("#player-score").textContent = peli.player;
+      document.querySelector("#computer-score").textContent = peli.computer;
+      document.querySelector("#ties").textContent = peli.ties;
+      document.querySelector("#moves").textContent = "";
+      tulosElementti.textContent = "Tee ensimmäinen siirto!";
+    }
+    document.querySelectorAll(".move").forEach((painike) => {
+      painike.addEventListener("click", async () => {
+        const vastaus = await fetch("/play", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ move: painike.dataset.move })
+        });
+        const peli = await vastaus.json();
+        tulosElementti.textContent = tulokset[peli.result];
+        document.querySelector("#moves").textContent = `${nimet[peli.player_move]} vastaan ${nimet[peli.computer_move]}`;
+        document.querySelector("#player-score").textContent = peli.player;
+        document.querySelector("#computer-score").textContent = peli.computer;
+        document.querySelector("#ties").textContent = peli.ties;
+      });
+    });
+    document.querySelector("#mode").addEventListener("change", uusiPeli);
+    document.querySelector("#reset").addEventListener("click", uusiPeli);
+  </script>
+</body>
+</html>
+"""
+
+SIIRTOJEN_NIMET = {"k": "Kivi", "p": "Paperi", "s": "Sakset"}
+
+
+def _nollaa_peli(mode):
+    session["mode"] = mode if mode in ("easy", "hard") else "easy"
+    session["player"] = 0
+    session["computer"] = 0
+    session["ties"] = 0
+    session["easy_turn"] = 0
+    session["memory"] = []
+
+
+@app.get("/")
+def index():
+    if "mode" not in session:
+        _nollaa_peli("easy")
+    return render_template_string(SIVU)
+
+
+@app.post("/new")
+def new_game():
+    data = request.get_json(silent=True) or {}
+    _nollaa_peli(data.get("mode", "easy"))
+    return jsonify(player=0, computer=0, ties=0)
+
+
+@app.post("/play")
+def play():
+    data = request.get_json(silent=True) or {}
+    pelaajan_siirto = data.get("move")
+    if pelaajan_siirto not in SIIRTOJEN_NIMET:
+        return jsonify(error="Virheellinen siirto"), 400
+    if "mode" not in session:
+        _nollaa_peli("easy")
+
+    if session["mode"] == "hard":
+        tekoaly = TekoalyParannettu(10)
+        for siirto in session["memory"]:
+            tekoaly.aseta_siirto(siirto)
+        tietokoneen_siirto = tekoaly.anna_siirto()
+        tekoaly.aseta_siirto(pelaajan_siirto)
+        session["memory"] = tekoaly._muisti[:tekoaly._vapaa_muisti_indeksi]
+    else:
+        tekoaly = Tekoaly()
+        tekoaly._siirto = session["easy_turn"]
+        tietokoneen_siirto = tekoaly.anna_siirto()
+        session["easy_turn"] = tekoaly._siirto
+
+    tuomari = Tuomari()
+    tuomari.kirjaa_siirto(pelaajan_siirto, tietokoneen_siirto)
+    if tuomari.ekan_pisteet:
+        tulos = "player"
+        session["player"] += 1
+    elif tuomari.tokan_pisteet:
+        tulos = "computer"
+        session["computer"] += 1
+    else:
+        tulos = "tie"
+        session["ties"] += 1
+    session.modified = True
+
+    return jsonify(
+        result=tulos,
+        player_move=pelaajan_siirto,
+        computer_move=tietokoneen_siirto,
+        player=session["player"],
+        computer=session["computer"],
+        ties=session["ties"],
+    )
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5001, debug=True)
